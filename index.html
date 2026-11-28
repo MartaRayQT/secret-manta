@@ -273,7 +273,7 @@
       line-height: 1;
       color: #fff;
       text-shadow: 0 0 40px var(--red), 0 0 80px var(--gold);
-      animation: beat .9s ease-out;
+      animation: beat 1.4s ease-out;
     }
     @keyframes beat { 0% { transform: scale(1.8); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1); } }
 
@@ -293,9 +293,9 @@
       color: #4a1a10;
       border: 2px solid var(--gold);
       box-shadow: 0 6px 16px rgba(0,0,0,.4);
-      transition: transform .4s cubic-bezier(.3,1.4,.5,1);
+      transition: transform .7s cubic-bezier(.3,1.4,.5,1), background .5s, color .5s;
     }
-    .tile.shuffle { animation: jiggle .35s infinite alternate ease-in-out; }
+    .tile.shuffle { animation: jiggle .6s infinite alternate ease-in-out; }
     .tile:nth-child(odd).shuffle { animation-direction: alternate-reverse; }
     @keyframes jiggle { from { transform: translateY(-6px) rotate(-6deg); } to { transform: translateY(6px) rotate(6deg); } }
     /* "Sealed" envelope look */
@@ -306,7 +306,7 @@
     }
     .tile.sealed::after {
       content: "🔒"; position: absolute; top: -12px; right: -10px;
-      font-size: 20px; animation: pop .3s ease-out;
+      font-size: 20px; animation: pop .5s ease-out;
     }
     .overlay .stage-sub { color: var(--muted); margin-top: 18px; min-height: 24px; font-weight: 600; }
 
@@ -339,7 +339,11 @@
       border: 0; padding: 0; background: none; color: inherit;
       display: block;
     }
-    .flip-card.revealed { transform: rotateY(180deg); cursor: default; }
+    /* Slow, suspenseful reveal; hiding again stays quick (1s above) */
+    .flip-card.revealed {
+      transform: rotateY(180deg); cursor: default;
+      transition: transform 4s cubic-bezier(.45,0,.25,1);
+    }
     .face {
       position: absolute; inset: 0;
       backface-visibility: hidden; -webkit-backface-visibility: hidden;
@@ -981,8 +985,8 @@
       body.innerHTML = `<div class="tiles">${names.map((n) => `<div class="tile shuffle">${escapeHtml(n)}</div>`).join("")}</div>`;
       const tiles = [...body.querySelectorAll(".tile")];
       // Visually shuffle the order a few times
-      for (let k = 0; k < 6; k++) {
-        await sleep(330 * fast);
+      for (let k = 0; k < 10; k++) {
+        await sleep(600 * fast);
         tiles.forEach((t) => (t.style.order = randInt(names.length)));
       }
 
@@ -991,14 +995,14 @@
         title.textContent = "Losujemy za…";
         sub.textContent = "";
         body.innerHTML = `<div class="countdown">${n}</div>`;
-        await sleep(800 * fast);
+        await sleep(1500 * fast);
       }
 
       // Stage 3: each name gets sealed into its own envelope
       title.textContent = "Pieczętowanie par…";
       body.innerHTML = `<div class="tiles">${names.map((n) => `<div class="tile">${escapeHtml(n)}</div>`).join("")}</div>`;
       const sealTiles = [...body.querySelectorAll(".tile")];
-      const step = Math.max(90, Math.min(320, 2600 / names.length)) * fast;
+      const step = Math.max(250, Math.min(900, 7000 / names.length)) * fast;
       for (let i = 0; i < sealTiles.length; i++) {
         sealTiles[i].classList.add("sealed");
         sub.textContent = `Zapieczętowano ${i + 1} z ${names.length}`;
@@ -1009,7 +1013,7 @@
       title.textContent = "Losowanie zakończone! 🎉";
       sub.textContent = "Każdy ma swoją parę. Wyniki są zapieczętowane i zablokowane 🔒";
       burstConfetti(70);
-      await sleep(2200 * fast);
+      await sleep(4500 * fast);
 
       ov.classList.remove("show");
       document.body.style.overflow = "";
@@ -1179,12 +1183,13 @@
       if (card.classList.contains("revealed")) return;
       card.classList.add("revealed");
       card.setAttribute("aria-label", "Wynik losowania został odkryty");
-      setTimeout(() => burstConfetti(90), reducedMotion ? 0 : 550);
+      // Confetti once the name is fully facing the viewer (flip lasts 4s)
+      setTimeout(() => burstConfetti(90), reducedMotion ? 0 : 3300);
       setTimeout(() => {
         $("#hideAgain").hidden = false;
         // The recipient's list names them, so it only appears after the reveal
         if (wish.theirKey) $("#theirWish").hidden = false;
-      }, 900);
+      }, reducedMotion ? 0 : 4000);
     });
 
     $("#hideAgain").addEventListener("click", () => {
