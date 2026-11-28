@@ -132,6 +132,16 @@
     input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(226, 184, 74, 0.2); }
     input[type="date"] { color-scheme: dark; min-height: 48px; }
     textarea { min-height: 170px; resize: vertical; }
+    /* Compact one-line name entry */
+    .name-entry { display: flex; gap: 8px; margin-top: 4px; }
+    .name-entry input {
+      flex: 1 1 auto; min-width: 0;
+      font: inherit; font-size: 16px; color: var(--text);
+      background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.14);
+      border-radius: 12px; padding: 10px 14px; outline: none; min-height: 48px;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .name-entry .btn { flex: 0 0 auto; }
 
     .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
     .hint.warn { color: var(--gold-soft); }
@@ -141,9 +151,15 @@
     .chip {
       background: rgba(31, 111, 74, 0.35);
       border: 1px solid rgba(47, 158, 106, 0.55);
-      padding: 6px 12px; border-radius: 999px; font-size: 14px;
-      animation: pop .25s ease-out;
+      padding: 4px 4px 4px 12px; border-radius: 999px; font-size: 14px;
+      display: inline-flex; align-items: center; gap: 2px;
     }
+    .chip.new { animation: pop .25s ease-out; }
+    .chip-x {
+      border: 0; background: none; color: var(--muted);
+      width: 26px; height: 26px; border-radius: 50%; font-size: 13px; line-height: 1;
+    }
+    .chip-x:hover, .chip-x:focus-visible { background: rgba(255,255,255,.12); color: var(--text); }
     @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
     button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -490,8 +506,12 @@
     <main id="view-setup" hidden>
       <section class="panel">
         <h2>👥 Uczestnicy</h2>
-        <p class="sub">Jedno imię w linii albo imiona oddzielone przecinkami. Minimum 3 osoby.</p>
-        <textarea id="names" placeholder="Ania&#10;Bartek&#10;Celina&#10;Darek" spellcheck="false" aria-label="Imiona uczestników"></textarea>
+        <p class="sub">Wpisz imię i naciśnij Enter (albo wklej kilka imion po przecinku). Minimum 3 osoby.</p>
+        <form class="name-entry" id="nameForm" autocomplete="off">
+          <input id="nameInput" type="text" maxlength="2000" placeholder="np. Ania" spellcheck="false" aria-label="Imię uczestnika" enterkeyhint="done" />
+          <button class="btn gold small" type="submit">➕ Dodaj</button>
+        </form>
+        <textarea id="names" hidden aria-hidden="true" tabindex="-1"></textarea>
         <div id="nameHint" class="hint">0 osób</div>
         <div id="chips" class="chips" aria-live="polite"></div>
 
@@ -902,10 +922,14 @@
       saveState({ locked: false, draft: { date: $("#exchangeDate").value, names: $("#names").value } });
     }
 
-    function updateNamePreview() {
+    function updateNamePreview(fresh = []) {
       const { names, dupes } = parseNames($("#names").value);
       const hint = $("#nameHint");
-      $("#chips").innerHTML = names.map((n) => `<span class="chip">${escapeHtml(n)}</span>`).join("");
+      const freshKeys = new Set(fresh.map((n) => n.toLocaleLowerCase("pl-PL")));
+      $("#chips").innerHTML = names.map((n, i) =>
+        `<span class="chip${freshKeys.has(n.toLocaleLowerCase("pl-PL")) ? " new" : ""}">${escapeHtml(n)}` +
+        `<button type="button" class="chip-x" data-remove="${i}" aria-label="Usuń: ${escapeHtml(n)}">✕</button></span>`
+      ).join("");
       if (dupes.length) {
         hint.className = "hint warn";
         hint.textContent = `${osoby(names.length)} — usunięto powtórzone imię: ${dupes.join(", ")}. Dodaj inicjał nazwiska, żeby rozróżnić osoby.`;
@@ -921,6 +945,43 @@
 
     $("#exchangeDate").addEventListener("input", saveDraft);
     $("#names").addEventListener("input", () => { updateNamePreview(); saveDraft(); });
+
+    // One-line entry: Enter adds the name as a chip; pasting "Ala, Bartek" adds both.
+    $("#nameForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = $("#nameInput");
+      const current = parseNames($("#names").value).names;
+      const known = new Set(current.map((n) => n.toLocaleLowerCase("pl-PL")));
+      const added = [], skipped = [];
+      for (const n of parseNames(input.value).names) {
+        const key = n.toLocaleLowerCase("pl-PL");
+        if (known.has(key)) skipped.push(n);
+        else { known.add(key); added.push(n); }
+      }
+      if (added.length) {
+        $("#names").value = [...current, ...added].join("\n");
+        updateNamePreview(added);
+        saveDraft();
+      }
+      if (skipped.length) {
+        const hint = $("#nameHint");
+        hint.className = "hint warn";
+        hint.textContent = `${osoby(parseNames($("#names").value).names.length)} — „${skipped.join("”, „")}” już jest na liście. Dodaj inicjał nazwiska, żeby rozróżnić osoby.`;
+      }
+      input.value = "";
+      input.focus();
+    });
+
+    $("#chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove]");
+      if (!btn) return;
+      const names = parseNames($("#names").value).names;
+      names.splice(Number(btn.dataset.remove), 1);
+      $("#names").value = names.join("\n");
+      updateNamePreview();
+      saveDraft();
+      $("#nameInput").focus();
+    });
 
     /* =========================================================
        THE OFFICIAL DRAW (runs exactly once)
